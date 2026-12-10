@@ -1,0 +1,114 @@
+@import "@fontsource-variable/archivo/wdth.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+@import "tailwindcss";
+
+/*
+ * Console tokens. Colour carries meaning only: the three verdict colours are
+ * the only saturated hues in the interface; everything else is ink on paper.
+ */
+@theme {
+  --font-sans: "Archivo Variable", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", monospace;
+
+  --color-ground: #e8ecef;
+  --color-surface: #f6f8f9;
+  --color-raised: #ffffff;
+  --color-ink: #18212b;
+  --color-ink-muted: #5a6572;
+  --color-ink-faint: #8a949f;
+  --color-rule: #c6cdd4;
+  --color-rule-soft: #dde2e6;
+  --color-link: #1f4e8c;
+
+  --color-block: #b3261e;
+  --color-block-soft: #f6dedb;
+  --color-alert: #a86200;
+  --color-alert-soft: #f5e6cc;
+  --color-allow: #2f6b4a;
+  --color-allow-soft: #dbeadf;
+
+  --radius-sm: 3px;
+  --radius-md: 5px;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+  }
+
+  body {
+    @apply bg-ground text-ink antialiased;
+    font-size: 14px;
+    line-height: 1.45;
+  }
+
+  ::selection {
+    background: #c9d6e8;
+    color: var(--color-ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-link);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  /* Condensed figures for headline numbers. */
+  .figure {
+    font-stretch: 78%;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1;
+  }
+
+  /* Simulated blocks: the decision was made but nothing was dropped. */
+  .hatch-block {
+    background-image: repeating-linear-gradient(
+      -45deg,
+      var(--color-block) 0 3px,
+      var(--color-block-soft) 3px 7px
+    );
+  }
+
+}
+
+/* Tailwind v4: classes that other rules @apply must be declared as utilities. */
+@utility btn {
+  @apply inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-[13px] font-medium transition-colors disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply btn border-ink bg-ink text-surface hover:bg-ink/85;
+}
+@utility btn-secondary {
+  @apply btn border-rule bg-raised text-ink hover:border-ink-muted;
+}
+@utility btn-danger {
+  @apply btn border-block bg-block text-white hover:bg-block/90;
+}
+@utility field {
+  @apply rounded-md border border-rule bg-raised px-2.5 py-1.5 text-[13px] text-ink placeholder:text-ink-faint focus:border-link focus:outline-none;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-rule);
+  border-radius: 4px;
+}

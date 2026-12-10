@@ -1,0 +1,31 @@
+# Real-Time Deep Packet Inspection and Network Intrusion Detection/Prevention System
+# Backend + pipeline runtime dependencies (Python 3.12)
+
+# Packet capture, parsing and telemetry
+scapy>=2.5.0
+psutil>=5.9.0
+rich>=13.0.0
+
+# Machine learning runtime.
+# scikit-learn is pinned to the exact version the shipped model artifacts in
+# ml/artifacts/ were trained with; newer versions fail to unpickle the
+# IsolationForest and silently disable ML. Retrain before changing this pin.
+scikit-learn==1.9.1
+numpy>=1.24.0
+joblib>=1.3.0
+
+# FastAPI backend, REST + WebSocket
+fastapi>=0.110.0
+uvicorn[standard]>=0.27.0
+pydantic>=2.0.0
+
+# WireGuard key generation (server/wireguard_manager.py)
+cryptography>=42.0.0
+
+# Windows-only: packet interception for active IPS enforcement (WinDivert)
+pydivert>=2.1.0; sys_platform == "win32"
+
+# Testing
+pytest>=7.0.0
+httpx>=0.25.0
+types-psutil>=5.9.0
