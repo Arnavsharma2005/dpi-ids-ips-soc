@@ -1,6 +1,15 @@
 # Deep Packet Inspection (DPI) & Network IDS/IPS Platform with React SOC Dashboard
 
-A modular, high-performance Network Intrusion Detection & Prevention System (IDS/IPS) and Deep Packet Inspection (DPI) telemetry engine with a React SOC Dashboard.
+A Python deep-packet-inspection engine that decodes traffic, reassembles TCP streams, runs signature and ML detection, and decides whether to allow, alert on or block each packet. A FastAPI backend serves the results, and a React console shows them live.
+
+![Overview: 7 packets inspected, split by verdict](docs/screenshots/overview.png)
+
+The Overview leads with every inspected packet split by the engine's final verdict. Blocks are drawn hatched while blocking is off (the default), because the engine only records what it *would* block and the packet still goes through. All numbers on these screenshots come from replaying the bundled `sample_vpn_traffic.pcap` (7 packets) through the real pipeline.
+
+| Alerts | Packets |
+|---|---|
+| ![Alerts table with severity, category and verdict](docs/screenshots/alerts.png) | ![Packet header summaries with per-packet decisions](docs/screenshots/packets.png) |
+| Every signature and model hit, filterable by address, severity and category. | Header summaries of recent packets with each packet's decision. Raw payloads are not sent through the API. |
 
 ---
 
@@ -12,7 +21,7 @@ A modular, high-performance Network Intrusion Detection & Prevention System (IDS
 - **Machine Learning**: Asynchronous dual-engine runtime combining supervised attack classification (Random Forest) and unsupervised behavioral anomaly detection (Isolation Forest).
 - **Mitigation & IPS**: Stateful IP blocking enforcer supporting safe simulation mode and Windows Defender Firewall (`netsh advfirewall`) integration within a restricted laboratory subnet (`10.10.0.0/24`).
 - **REST & Real-Time APIs**: Centralized Python FastAPI backend providing REST endpoints and WebSocket live event streaming (`WS /ws/monitor`).
-- **SOC Frontend**: Modern dark-themed Single Page Application built with React 19, TypeScript, Vite, Tailwind CSS v4, Lucide React, and Recharts.
+- **SOC Frontend**: A light, low-decoration console built with React 19, TypeScript, Vite, Tailwind CSS v4, Lucide icons and Recharts. Pages: Overview, Live traffic, Alerts, Flows, Packets, ML detection, Firewall, Email alerts, Settings. Figures come from the REST API or the live WebSocket feed.
 
 ---
 
@@ -130,9 +139,11 @@ npm run build
 ├── ml/                   # Random Forest / Isolation Forest artifacts, runtime, training
 ├── network/              # ARP/DHCP/ICMP inspection, topology
 ├── server/               # Multi-client pipeline server, worker pool, WireGuard management
+│                         #   (writes wireguard_config/ at runtime; git-ignored, holds private keys)
 ├── rules/                # DPI, IDS and firewall rule files
 ├── frontend/             # React SOC dashboard (Vite, React 19, Tailwind v4)
-├── docs/                 # Architecture, audit and remediation documents
+├── docs/                 # Architecture, audit and remediation documents; screenshots/
+├── sample_vpn_traffic.pcap  # 7-packet demo capture used by the Quick Start
 ├── tests/                # Backend test suite
 ├── requirements.txt      # Python dependencies (pinned scikit-learn for model artifacts)
 ├── server_main.py        # Standalone terminal-dashboard server

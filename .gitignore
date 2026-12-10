@@ -54,7 +54,8 @@ Thumbs.db
 *.pcapng
 project_networking/ml/data/datasets/cicids2017/*.csv
 ml/data/datasets/cicids2017/*.csv
-sample_vpn_traffic.pcap
+# The 907-byte demo capture is tracked: the Quick Start and launcher replay it.
+!sample_vpn_traffic.pcap
 
 # Note: Trained models in ml/artifacts/ are preserved so ML inference works immediately.
 
