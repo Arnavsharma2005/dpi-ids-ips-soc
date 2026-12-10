@@ -390,6 +390,22 @@ class PipelineAdapter:
     # ML Subsystem Status & Metrics
     # =========================================================================
 
+    @staticmethod
+    def _describe_model(model: Any) -> Optional[Dict[str, Any]]:
+        """What a loaded model actually is, read from the model itself (None if not loaded)."""
+        if model is None:
+            return None
+        estimator = getattr(model, "estimator", None)
+        contamination = getattr(model, "contamination", None)
+        class_names = getattr(model, "class_names", None)
+        return {
+            "algorithm": type(estimator).__name__ if estimator is not None else type(model).__name__,
+            "n_estimators": getattr(estimator, "n_estimators", None),
+            "n_features": getattr(model, "expected_num_features", None),
+            "contamination": float(contamination) if isinstance(contamination, (int, float)) else None,
+            "class_names": [str(c) for c in class_names] if class_names is not None else None,
+        }
+
     def get_ml_status(self) -> Dict[str, Any]:
         """Queries status and telemetry metrics of the runtime ML engine."""
         if not self.worker_pool or not getattr(self.worker_pool, "ml_engine", None):
@@ -421,6 +437,8 @@ class PipelineAdapter:
             "enabled": True,
             "rf_loaded": ml.rf_model is not None,
             "if_loaded": ml.if_model is not None,
+            "rf_details": self._describe_model(ml.rf_model),
+            "if_details": self._describe_model(ml.if_model),
             "queue_depth": ml._queue.qsize(),
             "queue_capacity": ml.config.queue_capacity,
             "metrics": {

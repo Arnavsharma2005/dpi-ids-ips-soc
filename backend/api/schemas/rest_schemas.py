@@ -147,6 +147,15 @@ class MLMetricsResponse(BaseModel):
     avg_inference_latency_ms: float
 
 
+class MLModelDetails(BaseModel):
+    """Facts read from a loaded model, so the dashboard never hard-codes them."""
+    algorithm: str
+    n_estimators: Optional[int] = None
+    n_features: Optional[int] = None
+    contamination: Optional[float] = None
+    class_names: Optional[List[str]] = None
+
+
 class MLStatusResponse(BaseModel):
     """ML runtime status and availability."""
     status: str
@@ -156,6 +165,8 @@ class MLStatusResponse(BaseModel):
     queue_depth: int
     queue_capacity: int
     metrics: MLMetricsResponse
+    random_forest: Optional[MLModelDetails] = None
+    isolation_forest: Optional[MLModelDetails] = None
 
 
 # ==============================================================================

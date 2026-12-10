@@ -59,4 +59,6 @@ def get_ml_status(
         queue_depth=telemetry.get("queue_depth", 0),
         queue_capacity=telemetry.get("queue_capacity", 0),
         metrics=_extract_metrics_model(metrics_data),
+        random_forest=telemetry.get("rf_details"),
+        isolation_forest=telemetry.get("if_details"),
     )

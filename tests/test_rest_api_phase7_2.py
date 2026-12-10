@@ -334,6 +334,31 @@ def test_ml_metrics_and_status_endpoints():
     assert status_resp.metrics.jobs_submitted == metrics.jobs_submitted
 
 
+def test_ml_status_reports_the_loaded_models():
+    """Model details in /ml/status come from the loaded models, not hard-coded text."""
+    cm = ClientManager()
+    wp = PipelineWorkerPool(client_manager=cm, num_workers=1, queue_size=10)
+    ml = wp.ml_engine
+    status_resp = get_ml_status(ml_service=MLService(PipelineAdapter(worker_pool=wp, client_manager=cm)))
+
+    if ml.rf_model is None:
+        assert status_resp.random_forest is None
+    else:
+        rf = status_resp.random_forest
+        assert rf.algorithm == type(ml.rf_model.estimator).__name__
+        assert rf.n_features == ml.rf_model.expected_num_features
+        assert rf.n_estimators == ml.rf_model.estimator.n_estimators
+        assert rf.class_names == [str(c) for c in ml.rf_model.class_names]
+
+    if ml.if_model is None:
+        assert status_resp.isolation_forest is None
+    else:
+        iso = status_resp.isolation_forest
+        assert iso.n_features == ml.if_model.expected_num_features
+        assert iso.contamination == float(ml.if_model.contamination)
+        assert iso.class_names is None
+
+
 # ==============================================================================
 # 6. Firewall APIs & Security Authorization
 # ==============================================================================

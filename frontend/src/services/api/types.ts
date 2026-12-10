@@ -141,6 +141,17 @@ export interface MLStatusResponse {
   queue_depth: number
   queue_capacity: number
   metrics: MLMetricsResponse
+  /** Read from the loaded model by the backend; null when that model is not loaded. */
+  random_forest?: MLModelDetails | null
+  isolation_forest?: MLModelDetails | null
+}
+
+export interface MLModelDetails {
+  algorithm: string
+  n_estimators: number | null
+  n_features: number | null
+  contamination: number | null
+  class_names: string[] | null
 }
 
 // Firewall
