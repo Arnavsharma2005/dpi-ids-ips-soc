@@ -1,6 +1,6 @@
 import { useState, useEffect, useEffectEvent } from "react"
-import { Activity, Radio, Cpu, Network, Play, Pause, RefreshCw } from "lucide-react"
-import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip } from "recharts"
+import { Play, Pause, RefreshCw } from "lucide-react"
+import { ResponsiveContainer, LineChart, Line, XAxis, YAxis, Tooltip, CartesianGrid } from "recharts"
 import { PageHeader } from "../../components/common/PageHeader"
 import { MetricCard } from "../../components/dashboard/MetricCard"
 import { ChartCard } from "../../components/dashboard/ChartCard"
@@ -18,12 +18,48 @@ function formatClock(iso: string): string {
   return d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })
 }
 
+const POINTS_KEPT = 20
+
+// Hex copies of the index.css tokens: recharts writes stroke/fill as SVG attributes.
+const INK_MUTED = "#5a6572"
+const RULE = "#c6cdd4"
+const LINK = "#1f4e8c"
+
 interface TimelinePoint {
   time: string
+  /** Packets per second. */
   pps: number
-  kbps: number
-  flows: number
+  /** Kilobytes (1024 bytes) per second, the same unit as the Bandwidth figure. */
+  kBps: number
 }
+
+const oneDecimal = (n: number) => Math.round(n * 10) / 10
+
+interface SeriesChartProps {
+  data: TimelinePoint[]
+  dataKey: keyof Omit<TimelinePoint, "time">
+  unit: string
+}
+
+/** One measure per chart, so each gets its own scale and the title names its unit. */
+const SeriesChart: React.FC<SeriesChartProps> = ({ data, dataKey, unit }) => (
+  <div className="h-44 w-full">
+    <ResponsiveContainer width="100%" height="100%">
+      <LineChart data={data} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
+        <CartesianGrid stroke={RULE} strokeDasharray="2 4" vertical={false} />
+        <XAxis dataKey="time" stroke={INK_MUTED} fontSize={11} tickLine={false} minTickGap={24} />
+        <YAxis stroke={INK_MUTED} fontSize={11} tickLine={false} width={44} allowDecimals={false} />
+        <Tooltip
+          formatter={(value) => [`${value} ${unit}`, null]}
+          separator=""
+          contentStyle={{ borderColor: RULE, borderRadius: 6, fontSize: 12 }}
+          labelStyle={{ color: INK_MUTED }}
+        />
+        <Line type="monotone" dataKey={dataKey} stroke={LINK} strokeWidth={1.75} dot={false} isAnimationActive={false} />
+      </LineChart>
+    </ResponsiveContainer>
+  </div>
+)
 
 export const LiveMonitoringPage: React.FC = () => {
   const [isPaused, setIsPaused] = useState(false)
@@ -41,11 +77,10 @@ export const LiveMonitoringPage: React.FC = () => {
     const data = msg.data as unknown as TrafficUpdateEventData
     const point: TimelinePoint = {
       time: formatClock(msg.timestamp),
-      pps: Math.round(data.packets_per_sec),
-      kbps: Math.round((data.bytes_per_sec * 8) / 1024),
-      flows: data.active_flows,
+      pps: oneDecimal(data.packets_per_sec),
+      kBps: oneDecimal(data.bytes_per_sec / 1024),
     }
-    setTimeline((prev) => [...prev, point].slice(-20))
+    setTimeline((prev) => [...prev, point].slice(-POINTS_KEPT))
   })
 
   useEffect(() => wsManager.subscribe("traffic_update", onTrafficUpdate), [])
@@ -54,6 +89,11 @@ export const LiveMonitoringPage: React.FC = () => {
   const bps = latestTraffic?.bytes_per_sec ?? stats?.bytes_per_sec ?? 0
   const activeFlows = latestTraffic?.active_flows ?? stats?.active_flows ?? 0
   const activeWorkers = latestTraffic?.active_workers ?? stats?.active_workers ?? 0
+  const totalBytes = latestTraffic?.total_bytes ?? stats?.total_bytes_processed ?? 0
+
+  const chartNote = isPaused
+    ? "Paused. New updates are not added until you resume."
+    : `One point per live update, about once a second. Shows the last ${POINTS_KEPT}.`
 
   return (
     <div className="space-y-6">
@@ -62,104 +102,41 @@ export const LiveMonitoringPage: React.FC = () => {
         description="Throughput as the engine sees it, updated every second over the live feed."
         actions={
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => setIsPaused(!isPaused)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rule-soft hover:bg-rule-soft text-ink text-xs font-medium transition-colors"
-            >
-              {isPaused ? (
-                <>
-                  <Play className="w-3.5 h-3.5 text-allow" />
-                  <span>Resume Stream</span>
-                </>
-              ) : (
-                <>
-                  <Pause className="w-3.5 h-3.5 text-alert" />
-                  <span>Pause Stream</span>
-                </>
-              )}
+            <button onClick={() => setIsPaused(!isPaused)} className="btn-secondary">
+              {isPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
+              <span>{isPaused ? "Resume chart" : "Pause chart"}</span>
             </button>
-            <button
-              onClick={fetchStats}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rule-soft hover:bg-rule-soft text-ink text-xs font-medium transition-colors"
-            >
-              <RefreshCw className="w-3.5 h-3.5 text-link" />
-              <span>Refresh Stats</span>
+            <button onClick={fetchStats} className="btn-secondary">
+              <RefreshCw className="w-3.5 h-3.5" />
+              <span>Refresh</span>
             </button>
           </div>
         }
       />
 
-      {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <MetricCard
-          title="Instantaneous Packet Rate"
-          value={`${formatNumber(pps)} pkts/s`}
-          subtitle="Real-time DPI ingestion buffer"
-          icon={Radio}
-          variant="cyan"
-        />
-        <MetricCard
-          title="Network Bandwidth"
-          value={`${formatBytes(bps)}/s`}
-          subtitle={`Total: ${formatBytes(latestTraffic?.total_bytes ?? stats?.total_bytes_processed ?? 0)}`}
-          icon={Activity}
-          variant="blue"
-        />
-        <MetricCard
-          title="Concurrent Active Flows"
-          value={formatNumber(activeFlows)}
-          subtitle="Bidirectional IP 5-tuple table"
-          icon={Network}
-          variant="emerald"
-        />
-        <MetricCard
-          title="Worker Pipelines"
-          value={activeWorkers}
-          subtitle="Multithreaded packet workers"
-          icon={Cpu}
-          variant="amber"
-        />
+        <MetricCard title="Packets per second" value={formatNumber(oneDecimal(pps))} subtitle="Arriving at the engine now" />
+        <MetricCard title="Bandwidth" value={`${formatBytes(bps)}/s`} subtitle={`${formatBytes(totalBytes)} inspected since start`} />
+        <MetricCard title="Active flows" value={formatNumber(activeFlows)} subtitle="Connections being tracked" />
+        <MetricCard title="Inspection workers" value={formatNumber(activeWorkers)} subtitle="Threads parsing and inspecting" />
       </div>
 
-      {/* Live Chart: Throughput */}
-      <ChartCard
-        title="Live Traffic Velocity (Packets & Bandwidth)"
-        subtitle="Dynamic time-series updated over WebSocket"
-      >
-        <div className="h-72 w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={timeline.length > 0 ? timeline : [{ time: "0s", pps: 0, kbps: 0, flows: 0 }]}>
-              <XAxis dataKey="time" stroke="#64748b" fontSize={11} tickLine={false} />
-              <YAxis stroke="#64748b" fontSize={11} tickLine={false} />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: "#020617",
-                  borderColor: "#1e293b",
-                  borderRadius: "0.5rem",
-                  fontSize: "12px",
-                  color: "#f8fafc",
-                }}
-              />
-              <Line
-                type="monotone"
-                dataKey="pps"
-                name="Packets / Sec"
-                stroke="#06b6d4"
-                strokeWidth={2}
-                dot={false}
-              />
-              <Line
-                type="monotone"
-                dataKey="kbps"
-                name="Bandwidth (Kbps)"
-                stroke="#10b981"
-                strokeWidth={2}
-                dot={false}
-              />
-            </LineChart>
-          </ResponsiveContainer>
+      {timeline.length === 0 ? (
+        <ChartCard title="Throughput over time" subtitle={chartNote}>
+          <p className="py-10 text-center text-[13px] text-ink-muted">
+            {isPaused ? "Paused before any update arrived." : "Waiting for the first update from the live feed."}
+          </p>
+        </ChartCard>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <ChartCard title="Packets per second" subtitle={chartNote}>
+            <SeriesChart data={timeline} dataKey="pps" unit="pkts/s" />
+          </ChartCard>
+          <ChartCard title="Bandwidth, KB per second" subtitle="Same updates, measured in kilobytes (1 KB = 1024 bytes).">
+            <SeriesChart data={timeline} dataKey="kBps" unit="KB/s" />
+          </ChartCard>
         </div>
-      </ChartCard>
+      )}
     </div>
   )
 }
