@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { useApiResource } from "../../hooks/useApiResource"
-import { Plus, Trash2, AlertTriangle, RefreshCw, Key, Shield } from "lucide-react"
+import { Plus, Trash2, RefreshCw, Key } from "lucide-react"
 import { PageHeader } from "../../components/common/PageHeader"
 import { DataTable, type Column } from "../../components/tables/DataTable"
 import { StatusBadge } from "../../components/common/StatusBadge"
@@ -9,6 +9,23 @@ import { LoadingState } from "../../components/common/LoadingState"
 import { firewallApi } from "../../services/api"
 import type { FirewallRuleItem, FirewallRulesListResponse } from "../../services/api/types"
 import { useSecurityContext } from "../../context/useSecurityContext"
+
+/** Unix seconds -> "06:31:12" in the viewer's zone, 24-hour. */
+function formatClock(epochSeconds: number): string {
+  return new Date(epochSeconds * 1000).toLocaleTimeString(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  })
+}
+
+/** 60 -> "60 s", 300 -> "5 min", 7200 -> "2 h". */
+function formatDuration(seconds: number): string {
+  if (seconds < 120) return `${Math.round(seconds)} s`
+  if (seconds < 7200) return `${Math.round(seconds / 60)} min`
+  return `${Math.round(seconds / 3600)} h`
+}
 
 export const FirewallPage: React.FC = () => {
   const [targetUnblock, setTargetUnblock] = useState<FirewallRuleItem | null>(null)
@@ -37,7 +54,7 @@ export const FirewallPage: React.FC = () => {
   const handleSaveApiKey = (e: React.FormEvent) => {
     e.preventDefault()
     setAdminApiKey(keyInput.trim() || null)
-    setActionMessage("API key stored in session memory (never persisted to localStorage).")
+    setActionMessage("Key set for this session. It is kept in memory only and never saved in the browser.")
     setTimeout(() => setActionMessage(null), 3000)
   }
 
@@ -50,7 +67,7 @@ export const FirewallPage: React.FC = () => {
       setTargetUnblock(null)
       reload()
     } catch (err: any) {
-      setActionError(err?.message || "Unblock operation failed. Check administrative authorization.")
+      setActionError(err?.message || "Could not lift the ban. Check that the admin key is correct.")
       setTargetUnblock(null)
     }
   }
@@ -65,7 +82,7 @@ export const FirewallPage: React.FC = () => {
         {
           ip_address: newIp.trim(),
           duration_seconds: newDuration,
-          reason: newReason.trim() || "Manual Administrator Block",
+          reason: newReason.trim() || "Banned by an administrator",
         },
         adminApiKey || undefined
       )
@@ -74,59 +91,57 @@ export const FirewallPage: React.FC = () => {
       setNewIp("")
       reload()
     } catch (err: any) {
-      setActionError(err?.message || "Failed to add block rule. Ensure administrative key is authorized.")
+      setActionError(err?.message || "Could not add the ban. Check that the admin key is correct.")
     }
   }
 
   const rules = data?.rules || []
 
+  // A ban's state says what happens to packets, so a simulated ban never reads as "blocking".
+  const banState = (r: FirewallRuleItem) => {
+    if (!r.is_active) return <StatusBadge status="Expired" type="neutral" />
+    return r.is_simulated ? (
+      <StatusBadge status="Active (simulated)" type="simulated" />
+    ) : (
+      <StatusBadge status="Blocking" type="blocked" />
+    )
+  }
+
   const columns: Column<FirewallRuleItem>[] = [
     {
-      header: "Rule ID",
-      accessorKey: "rule_id",
-      className: "w-28 font-mono text-ink-muted",
-    },
-    {
-      header: "Target IP",
+      header: "Address",
       accessorKey: "ip_address",
-      className: "font-mono font-bold text-block",
+      className: "font-mono text-ink",
     },
     {
-      header: "Enforcement Type",
-      cell: (r) => (
-        <StatusBadge
-          status={r.is_simulated ? "SIMULATED (Internal)" : "ACTIVE (OS Netsh/IPTables)"}
-          type={r.is_simulated ? "simulated" : "blocked"}
-        />
-      ),
-    },
-    {
-      header: "Reason / Threat Context",
+      header: "Reason",
       accessorKey: "reason",
-      className: "text-ink font-medium",
+      className: "text-ink",
     },
     {
-      header: "Duration",
-      cell: (r) => <span className="font-mono text-ink-muted">{r.duration_seconds}s</span>,
+      header: "Where it applies",
+      cell: (r) => (
+        <span className="text-ink-muted">{r.is_simulated ? "Engine only (no host rule)" : "Host firewall"}</span>
+      ),
     },
     {
       header: "State",
-      cell: (r) => (
-        <StatusBadge
-          status={r.is_active ? "Enforcing" : "Expired"}
-          type={r.is_active ? "blocked" : "neutral"}
-        />
-      ),
+      cell: banState,
     },
     {
-      header: "Action",
+      header: "Length",
+      cell: (r) => <span className="font-mono text-ink-muted">{formatDuration(r.duration_seconds)}</span>,
+    },
+    {
+      header: "Ends",
+      cell: (r) => <span className="font-mono text-ink-muted">{r.expires_at ? formatClock(r.expires_at) : "–"}</span>,
+    },
+    {
+      header: "",
       cell: (r) => (
-        <button
-          onClick={() => setTargetUnblock(r)}
-          className="flex items-center gap-1 px-2.5 py-1 rounded bg-block-soft hover:bg-block-soft text-block border border-block/40 text-xs font-semibold transition-colors"
-        >
+        <button onClick={() => setTargetUnblock(r)} className="btn-secondary">
           <Trash2 className="w-3.5 h-3.5" />
-          <span>Unblock</span>
+          <span>Lift ban</span>
         </button>
       ),
     },
@@ -140,77 +155,56 @@ export const FirewallPage: React.FC = () => {
     <div className="space-y-6">
       <PageHeader
         title="Firewall"
-        description="Addresses the engine decided to block, and whether that block reached the host firewall."
+        description="Addresses that are banned right now, and whether the ban reaches the host firewall."
         badge={
           <StatusBadge
-            status={
-              isKernelEnforcing
-                ? `Active (${data?.enforcement_mechanism || "None"})`
-                : "Simulated: nothing is dropped"
-            }
+            status={isKernelEnforcing ? "Blocking is on" : "Simulated: nothing is dropped"}
             type={isKernelEnforcing ? "active" : "simulated"}
           />
         }
         actions={
           <div className="flex items-center gap-2">
-            <button
-              onClick={fetchRules}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rule-soft hover:bg-rule-soft text-ink text-xs font-medium transition-colors"
-            >
-              <RefreshCw className="w-3.5 h-3.5 text-link" />
+            <button onClick={fetchRules} className="btn-secondary">
+              <RefreshCw className="w-3.5 h-3.5" />
               <span>Refresh</span>
             </button>
-            <button
-              onClick={() => setIsAddModalOpen(true)}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-ink hover:bg-ink/85 text-white text-xs font-semibold transition-colors"
-            >
+            <button onClick={() => setIsAddModalOpen(true)} className="btn-primary">
               <Plus className="w-3.5 h-3.5" />
-              <span>Block IP Address</span>
+              <span>Ban an address</span>
             </button>
           </div>
         }
       />
 
-      {/* Enforcement Mechanism Guarantee Banner */}
-      <div className="p-4 rounded-lg bg-surface border border-rule flex items-start gap-3">
-        <Shield className="w-5 h-5 text-alert shrink-0 mt-0.5" />
-        <div className="text-xs text-ink space-y-1">
-          <div className="font-semibold text-ink flex items-center gap-2">
-            <span>Is blocking real?</span>
-            <span className="px-2 py-0.5 rounded bg-alert-soft text-alert text-[10px] font-mono">
-              {isKernelEnforcing ? data?.enforcement_mechanism : "SIMULATION"}
-            </span>
-          </div>
-          <p className="text-ink-muted leading-relaxed">
-            {isKernelEnforcing
-              ? "Active kernel mitigation is enabled. Dropped packets are rejected at the host network layer."
-              : "All firewall drops recorded here are simulated within the DPI stream. They do NOT modify host Windows netsh or Linux iptables kernel tables. The system strictly separates simulated defensive actions from true OS-level packet drops."}
-          </p>
-        </div>
-      </div>
+      <p className="max-w-3xl text-[13px] leading-relaxed text-ink-muted">
+        {isKernelEnforcing
+          ? `Blocking is on. Each ban is also written to the host firewall (${data?.enforcement_mechanism ?? "host firewall"}), so the address's packets are dropped.`
+          : "Blocking is off. The engine still records each ban and treats the address as banned, but it writes no host firewall rule and every packet still goes through. Bans the engine issues end on their own, so this list is often empty."}
+      </p>
 
-      {/* Admin Authorization Key Bar */}
-      <div className="p-4 rounded-lg bg-surface border border-rule flex flex-wrap items-center justify-between gap-4">
-        <form onSubmit={handleSaveApiKey} className="flex items-center gap-3 flex-1 max-w-lg">
-          <Key className="w-4 h-4 text-link shrink-0" />
-          <input
-            type="password"
-            placeholder="Enter Admin API Key for block/unblock mutations..."
-            value={keyInput}
-            onChange={(e) => setKeyInput(e.target.value)}
-            className="flex-1 px-3 py-1.5 rounded-lg bg-surface border border-rule text-xs text-ink placeholder-ink-faint focus:outline-none focus:border-link font-mono"
-          />
-          <button
-            type="submit"
-            className="px-3 py-1.5 rounded-lg bg-rule-soft hover:bg-rule-soft text-ink text-xs font-medium"
-          >
-            Apply Key
-          </button>
-        </form>
-        <span className="text-xs text-ink-muted font-mono">
-          {adminApiKey ? "✓ Key Set (In Memory)" : "⚠ Authorization Required for Changes"}
+      <form
+        onSubmit={handleSaveApiKey}
+        className="flex flex-wrap items-center gap-3 border-y border-rule py-3 text-[13px]"
+      >
+        <label htmlFor="admin-key" className="flex items-center gap-2 text-ink">
+          <Key className="w-4 h-4 text-ink-muted" />
+          Admin key
+        </label>
+        <input
+          id="admin-key"
+          type="password"
+          placeholder="Needed to add or lift bans"
+          value={keyInput}
+          onChange={(e) => setKeyInput(e.target.value)}
+          className="field w-72 font-mono"
+        />
+        <button type="submit" className="btn-secondary">
+          Use key
+        </button>
+        <span className="text-ink-muted">
+          {adminApiKey ? "Key set for this session only." : "No key set. You can view bans but not change them."}
         </span>
-      </div>
+      </form>
 
       {/* Status Banners */}
       {actionMessage && (
@@ -225,12 +219,12 @@ export const FirewallPage: React.FC = () => {
       )}
 
       {loading ? (
-        <LoadingState message="Fetching active firewall rules from backend..." />
+        <LoadingState message="Loading bans…" />
       ) : (
         <DataTable
           columns={columns}
           data={rules}
-          emptyMessage="No active firewall block rules are currently configured."
+          emptyMessage="No address is banned right now."
         />
       )}
 
@@ -238,18 +232,15 @@ export const FirewallPage: React.FC = () => {
       {isAddModalOpen && (
         <div className="fixed inset-0 z-50 bg-ink/40 flex items-center justify-center p-4">
           <div className="bg-surface border border-rule rounded-md max-w-md w-full p-6 space-y-4">
-            <h3 className="text-base font-bold text-ink flex items-center gap-2">
-              <AlertTriangle className="w-5 h-5 text-alert" />
-              Configure Firewall Drop Rule
-            </h3>
+            <h3 className="text-base font-bold text-ink">Ban an address</h3>
             <p className="text-xs text-ink-muted">
-              Drop inbound/outbound packets for the designated IP address. Requires administrative authorization.
+              The engine treats the address as banned until the ban ends. Needs the admin key.
             </p>
 
             <form onSubmit={handleAddBlock} className="space-y-3">
               <div>
                 <label className="text-xs font-semibold text-ink block mb-1">
-                  Target IP Address (IPv4 or IPv6)
+                  Address (IPv4 or IPv6)
                 </label>
                 <input
                   type="text"
@@ -263,7 +254,7 @@ export const FirewallPage: React.FC = () => {
 
               <div>
                 <label className="text-xs font-semibold text-ink block mb-1">
-                  Block Duration (Seconds)
+                  Length in seconds
                 </label>
                 <input
                   type="number"
@@ -277,11 +268,11 @@ export const FirewallPage: React.FC = () => {
 
               <div>
                 <label className="text-xs font-semibold text-ink block mb-1">
-                  Justification / Incident Note
+                  Reason (optional)
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. Hostile SYN Flood source"
+                  placeholder="e.g. Repeated SYN flood from this address"
                   value={newReason}
                   onChange={(e) => setNewReason(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg bg-surface border border-rule text-xs text-ink focus:outline-none focus:border-link"
@@ -289,18 +280,11 @@ export const FirewallPage: React.FC = () => {
               </div>
 
               <div className="flex justify-end gap-2 pt-3 border-t border-rule">
-                <button
-                  type="button"
-                  onClick={() => setIsAddModalOpen(false)}
-                  className="px-4 py-2 rounded-lg bg-rule-soft text-ink text-xs font-medium"
-                >
+                <button type="button" onClick={() => setIsAddModalOpen(false)} className="btn-secondary">
                   Cancel
                 </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-lg bg-block hover:bg-block/90 text-white text-xs font-semibold"
-                >
-                  Apply Rule
+                <button type="submit" className="btn-danger">
+                  Ban address
                 </button>
               </div>
             </form>
@@ -311,9 +295,13 @@ export const FirewallPage: React.FC = () => {
       {/* Unblock Confirmation Dialog */}
       <ConfirmationDialog
         isOpen={!!targetUnblock}
-        title="Confirm Firewall Rule Removal"
-        message={`Are you sure you want to remove the block rule for ${targetUnblock?.ip_address}? Inbound and outbound packets from this IP will be re-allowed.`}
-        confirmText="Remove Rule"
+        title={`Lift the ban on ${targetUnblock?.ip_address ?? "this address"}?`}
+        message={
+          targetUnblock?.is_simulated === false
+            ? "Its host firewall rule is removed and its packets are allowed again."
+            : "This ban was simulated, so no packets were being dropped. Lifting it only clears the record."
+        }
+        confirmText="Lift ban"
         isDestructive={true}
         onConfirm={handleConfirmUnblock}
         onCancel={() => setTargetUnblock(null)}
