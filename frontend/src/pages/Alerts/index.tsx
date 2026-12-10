@@ -1,3 +1,4 @@
+import { VerdictBadge } from "../../components/common/VerdictBadge"
 import { useApiResource } from "../../hooks/useApiResource"
 import { humanizeCategory } from "../../utils/format"
 import { useState, useMemo } from "react"
@@ -5,7 +6,6 @@ import { Search, Download, RefreshCw } from "lucide-react"
 import { PageHeader } from "../../components/common/PageHeader"
 import { DataTable, type Column } from "../../components/tables/DataTable"
 import { SeverityBadge } from "../../components/common/SeverityBadge"
-import { StatusBadge } from "../../components/common/StatusBadge"
 import { AlertDetailsModal } from "../../components/dashboard/AlertDetailsModal"
 import { LoadingState } from "../../components/common/LoadingState"
 import { alertsApi } from "../../services/api"
@@ -130,7 +130,7 @@ export const AlertsPage: React.FC = () => {
     },
     {
       header: "Action",
-      cell: (item) => <StatusBadge status={item.action} />,
+      cell: (item) => <VerdictBadge verdict={item.action} />,
     },
     {
       header: "Inspect",

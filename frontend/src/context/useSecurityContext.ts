@@ -13,6 +13,8 @@ export interface SecurityContextValue {
   clearLiveAlerts: () => void
   adminApiKey: string | null
   setAdminApiKey: (key: string | null) => void
+  /** Whether BLOCK verdicts are dropped at the host firewall: live feed first, REST stats until it arrives. */
+  blockingEnforced: boolean | undefined
 }
 
 export const SecurityContext = createContext<SecurityContextValue | null>(null)
@@ -23,4 +25,12 @@ export const useSecurityContext = (): SecurityContextValue => {
     throw new Error("useSecurityContext must be used within a SecurityProvider")
   }
   return ctx
+}
+
+/**
+ * Whether BLOCK verdicts are actually dropped at the host firewall, from the
+ * live feed, or from REST stats before the feed starts. Undefined until either answers.
+ */
+export function useBlockingEnforced(): boolean | undefined {
+  return useSecurityContext().blockingEnforced
 }

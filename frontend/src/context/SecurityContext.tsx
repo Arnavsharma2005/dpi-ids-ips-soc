@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useMemo } from "react"
 import { SecurityContext } from "./useSecurityContext"
 import { wsManager, type WebSocketStatus } from "../services/websocket"
+import { statsApi } from "../services/api"
 import type {
   SystemStatusEventData,
   TrafficUpdateEventData,
@@ -15,6 +16,21 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [latestTraffic, setLatestTraffic] = useState<TrafficUpdateEventData | null>(null)
   const [liveAlerts, setLiveAlerts] = useState<AlertItem[]>([])
   const [adminApiKey, setAdminApiKey] = useState<string | null>(null)
+  // Blocking mode from REST, so verdicts render correctly before the first live update.
+  const [restPrevention, setRestPrevention] = useState<boolean | undefined>(undefined)
+
+  useEffect(() => {
+    let cancelled = false
+    statsApi
+      .getStatistics()
+      .then((s) => {
+        if (!cancelled) setRestPrevention(s.active_prevention)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     // Connect WebSocket on app mount
@@ -59,8 +75,9 @@ export const SecurityProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       clearLiveAlerts: () => setLiveAlerts([]),
       adminApiKey,
       setAdminApiKey,
+      blockingEnforced: latestTraffic?.active_prevention ?? restPrevention,
     }),
-    [wsStatus, latestSystemStatus, latestTraffic, liveAlerts, adminApiKey]
+    [wsStatus, latestSystemStatus, latestTraffic, liveAlerts, adminApiKey, restPrevention]
   )
 
   return <SecurityContext.Provider value={value}>{children}</SecurityContext.Provider>

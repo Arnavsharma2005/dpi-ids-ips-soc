@@ -1,9 +1,9 @@
+import { VerdictBadge } from "../../components/common/VerdictBadge"
 import { useApiResource } from "../../hooks/useApiResource"
 import { useState } from "react"
 import { ShieldCheck, AlertCircle, RefreshCw } from "lucide-react"
 import { PageHeader } from "../../components/common/PageHeader"
 import { DataTable, type Column } from "../../components/tables/DataTable"
-import { StatusBadge } from "../../components/common/StatusBadge"
 import { LoadingState } from "../../components/common/LoadingState"
 import { packetsApi } from "../../services/api"
 import type { PacketItem } from "../../services/api/types"
@@ -64,12 +64,7 @@ export const PacketsPage: React.FC = () => {
     },
     {
       header: "Decision",
-      cell: (p) => (
-        <StatusBadge
-          status={p.decision}
-          type={p.decision === "ALLOW" ? "operational" : "blocked"}
-        />
-      ),
+      cell: (p) => <VerdictBadge verdict={p.decision} />,
     },
     {
       header: "Inspect",
@@ -105,7 +100,7 @@ export const PacketsPage: React.FC = () => {
         <ShieldCheck className="w-4 h-4 text-allow shrink-0 mt-0.5" />
         <div className="text-xs text-ink-muted">
           <span className="font-semibold text-ink block mb-0.5">Payloads are not kept</span>
-          In strict compliance with DPI data governance standards, raw payload payloads and cryptographic secrets are not transmitted across the REST API. Only bounded L3/L4/L7 metadata headers are visualized.
+          Raw payloads, and any secrets inside them, are never sent through the API. Only L3, L4 and L7 header fields are, and that is all this page shows.
         </div>
       </div>
 

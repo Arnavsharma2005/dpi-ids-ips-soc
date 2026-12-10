@@ -6,7 +6,7 @@ import { MetricCard } from "../../components/dashboard/MetricCard"
 import { ChartCard } from "../../components/dashboard/ChartCard"
 import { DataTable, type Column } from "../../components/tables/DataTable"
 import { SeverityBadge } from "../../components/common/SeverityBadge"
-import { StatusBadge } from "../../components/common/StatusBadge"
+import { VerdictBadge } from "../../components/common/VerdictBadge"
 import { AlertDetailsModal } from "../../components/dashboard/AlertDetailsModal"
 import { VerdictBar } from "../../components/dashboard/VerdictBar"
 import { DistributionList } from "../../components/dashboard/DistributionList"
@@ -104,12 +104,7 @@ export const OverviewPage: React.FC = () => {
     { header: "Severity", cell: (a) => <SeverityBadge severity={a.severity as "CRITICAL" | "HIGH" | "MEDIUM" | "LOW"} /> },
     {
       header: "Verdict",
-      cell: (a) =>
-        a.action === "BLOCK" && !enforcing ? (
-          <StatusBadge status="Block (simulated)" type="simulated" />
-        ) : (
-          <StatusBadge status={a.action} />
-        ),
+      cell: (a) => <VerdictBadge verdict={a.action} enforcing={enforcing} />,
     },
   ]
 

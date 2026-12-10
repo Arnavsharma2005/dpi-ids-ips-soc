@@ -1,6 +1,7 @@
 import type { AlertData } from "../../types/security"
 import { SeverityBadge } from "../common/SeverityBadge"
-import { StatusBadge } from "../common/StatusBadge"
+import { VerdictBadge } from "../common/VerdictBadge"
+import { useBlockingEnforced } from "../../context/useSecurityContext"
 import { X, ShieldAlert, Terminal, Network } from "lucide-react"
 
 interface AlertDetailsModalProps {
@@ -8,7 +9,17 @@ interface AlertDetailsModalProps {
   onClose: () => void
 }
 
+// The API reports the verdict, not whether it was enforced; that comes from
+// the live feed, or REST stats before it starts (undefined until either answers).
+function enforcementText(action: string, enforcing: boolean | undefined): string {
+  if (action.toUpperCase() !== "BLOCK") return "Alert only: the packet was allowed through."
+  if (enforcing === true) return "Blocked: dropped at the host firewall."
+  if (enforcing === false) return "Would be blocked. Blocking is off, so the packet went through."
+  return "Blocked by the engine. Waiting for the live feed to say whether blocking is on."
+}
+
 export const AlertDetailsModal: React.FC<AlertDetailsModalProps> = ({ alert, onClose }) => {
+  const enforcing = useBlockingEnforced()
   if (!alert) return null
 
   return (
@@ -24,7 +35,7 @@ export const AlertDetailsModal: React.FC<AlertDetailsModalProps> = ({ alert, onC
               <div className="flex items-center gap-2">
                 <span className="text-xs font-mono text-ink-muted">ALERT #{alert.alert_id}</span>
                 <SeverityBadge severity={alert.severity} />
-                <StatusBadge status={alert.action} />
+                <VerdictBadge verdict={alert.action} />
               </div>
               <h3 className="text-base font-bold text-ink mt-0.5">{alert.matched_rule}</h3>
             </div>
@@ -95,18 +106,9 @@ export const AlertDetailsModal: React.FC<AlertDetailsModalProps> = ({ alert, onC
           <div className="p-3 rounded-lg border border-rule bg-surface flex items-center justify-between">
             <div>
               <span className="text-[11px] text-ink-muted block">IPS Enforcement</span>
-              <span className="text-ink">
-                {alert.is_simulated_block
-                  ? "Simulated Drop (Monitoring Mode — Traffic Not Disrupted)"
-                  : alert.action === "BLOCK"
-                  ? "Actual Block Rule Issued"
-                  : "Passive Alert Monitored"}
-              </span>
+              <span className="text-ink">{enforcementText(alert.action, enforcing)}</span>
             </div>
-            <StatusBadge
-              status={alert.is_simulated_block ? "Simulated Block" : alert.action}
-              type={alert.is_simulated_block ? "simulated" : alert.action === "BLOCK" ? "blocked" : "alert"}
-            />
+            <VerdictBadge verdict={alert.action} />
           </div>
         </div>
 
